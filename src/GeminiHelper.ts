@@ -44,6 +44,31 @@ export async function getNewBranches(
   return responseText;
 }
 
+export async function ssmlFormat(dialogue: string) {
+  const prompt = `Convert this piece of dialogue to ssml, with emphasis on important words or heated dialogue. Only change the pitch for female voices, and don't modify volume. Output ONLY the ssml content.\n\n${dialogue}`;
+  const response = await ai.models.generateContent({
+    model: "gemini-2.5-flash",
+    contents: prompt,
+  });
+  let responseText = response.text;
+  if (!responseText) {
+    return null;
+  }
+  const firstAngleBracketIndex = responseText.indexOf("<");
+  if (firstAngleBracketIndex === -1) {
+    return null;
+  }
+  const lastAngleBracketIndex = responseText.lastIndexOf(">");
+  if (lastAngleBracketIndex === -1) {
+    return null;
+  }
+  responseText = responseText.slice(
+    firstAngleBracketIndex,
+    lastAngleBracketIndex + 1
+  );
+  return responseText;
+}
+
 /**
  * Prepares a concise prompt for the AI by using the starting point
  * and only the most recent history, anchored by the current dialogue.
@@ -114,7 +139,7 @@ function preparePrompt(
     prompt += `[{"optionName": "Open the door", "dialogue": "<speak>You open the door. Inside...", "shortDescription": "Go inside, see three hallways"}, {...}] `;
     prompt += `If the user gets a new item by choosing that option, include the properties "itemName" and "itemDescription" in the response. Only one option at most should give the user an item. `;
   }
-  prompt += `The dialogue property should be formatted as ssml, with emphasis on important words or heated dialogue.`;
+  prompt += `The dialogue property should be formatted as ssml, with emphasis on important words or heated dialogue. Only change the pitch for female voices.`;
 
   return prompt;
 }
@@ -170,17 +195,22 @@ export function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
+const ssmlRegex = /<[^>]*>/g;
+
 export async function prepNarration(
   dialogue: string,
   model: "pro" | "flash"
 ): Promise<{ audioBuffer: AudioBuffer; blob: Blob } | null> {
   try {
+    const cleanedDialogue = dialogue.replace(ssmlRegex, "");
     const response = await ai.models.generateContent({
       model: `gemini-2.5-${model}-preview-tts`,
       contents: [
         {
           parts: [
-            { text: `In a low and threatening British voice: ${dialogue}` },
+            {
+              text: `In a low and intense British voice: ${cleanedDialogue}`,
+            },
           ],
         },
       ],
@@ -228,7 +258,7 @@ export async function prepNarrationCheap(dialogue: string) {
     .join("");
   const ssmlText = cleanedDialogue
     .replaceAll("<emphasis>", '<emphasis level="strong">')
-    .replaceAll("<speak>", '<speak><prosody pitch="-2st" rate="85%">')
+    .replaceAll("<speak>", '<speak><prosody pitch="-3st" rate="85%">')
     .replaceAll("</speak>", "</prosody></speak>");
 
   try {

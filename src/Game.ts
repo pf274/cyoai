@@ -2,6 +2,7 @@ import {
   decodeAudio,
   getNewBranches,
   narrate,
+  prepNarration,
   prepNarrationCheap,
 } from "./GeminiHelper";
 import type { Branch, InventoryItem, MusicTracks } from "./types";
@@ -330,7 +331,8 @@ export class Game {
   private async callPrepNarration(
     dialogue: string
   ): Promise<{ audioBuffer: AudioBuffer; blob: Blob } | null> {
-    return prepNarrationCheap(dialogue);
+    // return prepNarrationCheap(dialogue);
+    return prepNarration(dialogue, "flash");
   }
 
   private lackingFirstBranches(): boolean {

@@ -31,6 +31,7 @@ import {
   Select,
   MenuItem,
 } from "@mui/material";
+import { ssmlFormat } from "./GeminiHelper.ts";
 
 // --- Create a Dark Theme ---
 const darkTheme = createTheme({
@@ -74,10 +75,11 @@ function App() {
     gameInstance.selectBranch(index);
   }
 
-  function begin() {
+  async function begin() {
     setBegun(true);
     setAudioReady(false); // Show loader immediately
-    gameInstance.initialize(prompt, STORY_LENGTH, music, {
+    const formattedPrompt = await ssmlFormat(prompt);
+    gameInstance.initialize(formattedPrompt || prompt, STORY_LENGTH, music, {
       optionsReadyCallback: (newLoadValue) => setOptionsReady(newLoadValue),
       optionCallback: (newChoices) => setOptions(newChoices),
       currentDialogueCallback: (newDialogue) => setCurrentDialogue(newDialogue),
