@@ -108,12 +108,13 @@ function preparePrompt(
   } new, distinct options for the user to follow. Do not repeat the existing options. Each piece of dialogue should reveal a new, critical detail. `;
   prompt += `Present your results as a JSON array of objects, like so:`;
   if (shouldEnd) {
-    prompt += `[{"optionName": "Open the door", "dialogue": "You open the door. Inside...", "shortDescription": "(WIN) Go inside, see three hallways"}, {...}] `;
-    prompt += `the shortDescription property should start with '(WIN)' or '(LOSE)', depending on what happens. The dialogue for each branch should wrap up the story in a dramatic way.`;
+    prompt += `[{"optionName": "Open the door", "dialogue": "<speak>You open the door. Inside...", "shortDescription": "(WIN) Go inside, see three hallways"}, {...}] `;
+    prompt += `the shortDescription property should start with '(WIN)' or '(LOSE)', depending on what happens. The dialogue for each branch should wrap up the story in a dramatic way. `;
   } else {
-    prompt += `[{"optionName": "Open the door", "dialogue": "You open the door. Inside...", "shortDescription": "Go inside, see three hallways"}, {...}] `;
-    prompt += `If the user gets a new item by choosing that option, include the properties "itemName" and "itemDescription" in the response. Only one option at most should give the user an item.`;
+    prompt += `[{"optionName": "Open the door", "dialogue": "<speak>You open the door. Inside...", "shortDescription": "Go inside, see three hallways"}, {...}] `;
+    prompt += `If the user gets a new item by choosing that option, include the properties "itemName" and "itemDescription" in the response. Only one option at most should give the user an item. `;
   }
+  prompt += `The dialogue property should be formatted as ssml, with emphasis on important words or heated dialogue.`;
 
   return prompt;
 }
@@ -220,13 +221,15 @@ export async function prepNarration(
 export async function prepNarrationCheap(dialogue: string) {
   const API_URL = `https://texttospeech.googleapis.com/v1/text:synthesize?key=${apiKey}`;
 
-  const allowedCharacters =
-    "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 .,—-\"'!?";
+  const bannedCharacters = "*";
   const cleanedDialogue = dialogue
     .split("")
-    .filter((character) => allowedCharacters.includes(character))
+    .filter((character) => !bannedCharacters.includes(character))
     .join("");
-  const ssmlText = `<speak><prosody pitch="-1st" rate="slow">${cleanedDialogue}</prosody></speak>`;
+  const ssmlText = cleanedDialogue
+    .replaceAll("<emphasis>", '<emphasis level="strong">')
+    .replaceAll("<speak>", '<speak><prosody pitch="-2st" rate="85%">')
+    .replaceAll("</speak>", "</prosody></speak>");
 
   try {
     const requestBody = {

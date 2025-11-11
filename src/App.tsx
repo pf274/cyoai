@@ -8,6 +8,8 @@ import {
 } from "./types.ts";
 import { storyPrompts } from "./storyPrompts.ts";
 
+const ssmlRegex = /<[^>]*>/g;
+
 // Material-UI Components
 import {
   Button,
@@ -234,7 +236,7 @@ function GameInterface({
             variant="body1"
             sx={{ fontStyle: "italic", fontSize: "1.2rem" }}
           >
-            {dialogue}
+            {dialogue.replace(ssmlRegex, "")}
           </Typography>
 
           <Stack

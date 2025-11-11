@@ -8,11 +8,11 @@ import type { Branch, InventoryItem, MusicTracks } from "./types";
 
 const soundtracks: Record<MusicTracks, string> = {
   mystery:
-    "https://firebasestorage.googleapis.com/v0/b/pf274-journal-dev.firebasestorage.app/o/cyoai%2Fmusic_mystery.wav?alt=media&token=b6fde3c4-1209-4bf4-8c0c-7bf1e582a5da",
+    "https://firebasestorage.googleapis.com/v0/b/pf274-journal-dev.firebasestorage.app/o/cyoai%2Fmusic_mystery.mp3?alt=media&token=a6927812-8d7a-4c06-b8f6-c9e07f57a211",
   ethereal:
-    "https://firebasestorage.googleapis.com/v0/b/pf274-journal-dev.firebasestorage.app/o/cyoai%2Fmusic_ethereal.wav?alt=media&token=6cef428f-0c6b-4e0e-bdc8-8f6d6d67d42c",
+    "https://firebasestorage.googleapis.com/v0/b/pf274-journal-dev.firebasestorage.app/o/cyoai%2Fmusic_ethereal.mp3?alt=media&token=9d6a612b-68ba-435f-9eee-8fcc011add92",
   action:
-    "https://firebasestorage.googleapis.com/v0/b/pf274-journal-dev.firebasestorage.app/o/cyoai%2Fmusic_action.wav?alt=media&token=b5d93649-5ae8-4322-89cc-3ea831e4b9b3",
+    "https://firebasestorage.googleapis.com/v0/b/pf274-journal-dev.firebasestorage.app/o/cyoai%2Fmusic_action.mp3?alt=media&token=3fdb3707-00f5-4ffb-94c9-fdfedb030ed6",
 };
 
 type InitOptions = {
