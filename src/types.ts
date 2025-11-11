@@ -12,3 +12,7 @@ export type Branch = {
   itemName?: string;
   itemDescription?: string;
 };
+
+export type MusicTracks = "mystery" | "ethereal" | "action";
+
+export const musicTracks = ["mystery", "ethereal", "action"];

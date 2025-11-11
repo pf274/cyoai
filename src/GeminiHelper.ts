@@ -10,14 +10,16 @@ export async function getNewBranches(
   currentDialogue: string,
   existingBranches: Branch[],
   numLacking: number,
-  inventory: InventoryItem[]
+  inventory: InventoryItem[],
+  shouldEnd: boolean
 ) {
   const prompt = preparePrompt(
     history,
     currentDialogue,
     existingBranches,
     numLacking,
-    inventory
+    inventory,
+    shouldEnd
   );
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
@@ -57,11 +59,12 @@ function preparePrompt(
   currentDialogue: string,
   existingBranches: Branch[],
   numLacking: number,
-  inventory: InventoryItem[]
+  inventory: InventoryItem[],
+  shouldEnd: boolean
 ) {
   // --- Configuration ---
   // You can tune this. 3-5 is usually enough.
-  const RECENT_HISTORY_COUNT = 5;
+  const RECENT_HISTORY_COUNT = 7;
 
   // --- Prompt Building ---
   let prompt = `You are a storyteller, narrating an exciting adventure. Your job is to generate new paths for the user to choose from. `;
@@ -97,12 +100,20 @@ function preparePrompt(
   }
 
   // 5. The Task
+  if (shouldEnd) {
+    prompt += `It is time for the story to end! `;
+  }
   prompt += `Come up with ${numLacking} ${
     existingBranches.length > 0 ? "more " : ""
-  } new, distinct options for the user to follow. Do not repeat the existing options. Each piece of dialogue should reveal a new, critical detail`;
+  } new, distinct options for the user to follow. Do not repeat the existing options. Each piece of dialogue should reveal a new, critical detail. `;
   prompt += `Present your results as a JSON array of objects, like so:`;
-  prompt += `[{"optionName": "Open the door", "dialogue": "You open the door. Inside...", "shortDescription": "Go inside, see three hallways"}, {...}] `;
-  prompt += `If the user gets a new item by choosing that option, include the properties "itemName" and "itemDescription" in the response. Only one option at most should give the user an item.`;
+  if (shouldEnd) {
+    prompt += `[{"optionName": "Open the door", "dialogue": "You open the door. Inside...", "shortDescription": "(WIN) Go inside, see three hallways"}, {...}] `;
+    prompt += `the shortDescription property should start with '(WIN)' or '(LOSE)', depending on what happens. The dialogue for each branch should wrap up the story in a dramatic way.`;
+  } else {
+    prompt += `[{"optionName": "Open the door", "dialogue": "You open the door. Inside...", "shortDescription": "Go inside, see three hallways"}, {...}] `;
+    prompt += `If the user gets a new item by choosing that option, include the properties "itemName" and "itemDescription" in the response. Only one option at most should give the user an item.`;
+  }
 
   return prompt;
 }

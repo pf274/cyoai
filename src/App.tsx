@@ -1,6 +1,11 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Game } from "./Game.ts";
-import { type InventoryItem, type Branch } from "./types.ts";
+import {
+  type InventoryItem,
+  type Branch,
+  musicTracks,
+  type MusicTracks,
+} from "./types.ts";
 import { storyPrompts } from "./storyPrompts.ts";
 
 // Material-UI Components
@@ -18,13 +23,12 @@ import {
   Stack,
   List,
   ListItem,
-  ListItemIcon,
   ListItemText,
   Divider,
+  TextField,
+  Select,
+  MenuItem,
 } from "@mui/material";
-
-// Material-UI Icons
-import BackpackIcon from "@mui/icons-material/Backpack";
 
 // --- Create a Dark Theme ---
 const darkTheme = createTheme({
@@ -44,6 +48,8 @@ const darkTheme = createTheme({
   },
 });
 
+const STORY_LENGTH = 10;
+
 // --- Main App Component ---
 function App() {
   const [gameInstance] = useState(() => new Game());
@@ -55,6 +61,12 @@ function App() {
   const [begun, setBegun] = useState(false);
   const [history, setHistory] = useState<string[]>([]);
   const [inventory, setInventory] = useState<InventoryItem[]>([]);
+  const [storyOver, setStoryOver] = useState<boolean>(false);
+  const [storyOutcome, setStoryOutcome] = useState<
+    "win" | "lose" | "undecided"
+  >("undecided");
+  const [prompt, setPrompt] = useState<string>(storyPrompts.inheritance);
+  const [music, setMusic] = useState<MusicTracks>("mystery");
 
   function handleSelectOption(index: number) {
     gameInstance.selectBranch(index);
@@ -63,7 +75,7 @@ function App() {
   function begin() {
     setBegun(true);
     setAudioReady(false); // Show loader immediately
-    gameInstance.initialize(storyPrompts.inheritance, {
+    gameInstance.initialize(prompt, STORY_LENGTH, music, {
       optionsReadyCallback: (newLoadValue) => setOptionsReady(newLoadValue),
       optionCallback: (newChoices) => setOptions(newChoices),
       currentDialogueCallback: (newDialogue) => setCurrentDialogue(newDialogue),
@@ -72,6 +84,9 @@ function App() {
       audioReadyCallback: (newAudioReady) => setAudioReady(newAudioReady),
       historyCallback: (newHistory) => setHistory([...newHistory]),
       inventoryCallback: (newInventory) => setInventory([...newInventory]),
+      storyOverCallback: (newStoryOver) => setStoryOver(newStoryOver),
+      storyOutcomeCallback: (newStoryOutcome) =>
+        setStoryOutcome(newStoryOutcome),
     });
   }
 
@@ -90,7 +105,13 @@ function App() {
         </Typography>
 
         {!begun ? (
-          <StartScreen onBegin={begin} />
+          <StartScreen
+            onBegin={begin}
+            prompt={prompt}
+            setPrompt={setPrompt}
+            music={music}
+            setMusic={setMusic}
+          />
         ) : (
           <Grid container spacing={3} sx={{ width: "100%" }}>
             {/* --- Main Game Column --- */}
@@ -102,6 +123,8 @@ function App() {
                 audioReady={audioReady}
                 optionsReady={optionsReady}
                 audioPlaying={audioPlaying}
+                storyOver={storyOver}
+                storyOutcome={storyOutcome}
               />
             </Grid>
             {/* --- Sidebar Columns --- */}
@@ -109,7 +132,7 @@ function App() {
               <Inventory inventory={inventory} />
             </Grid>
             <Grid size={{ xs: 12, md: 3 }}>
-              <HistoryLog history={history} />
+              <HistoryLog history={history} storyLength={STORY_LENGTH} />
             </Grid>
           </Grid>
         )}
@@ -120,11 +143,54 @@ function App() {
 
 // --- Sub-Components ---
 
-function StartScreen({ onBegin }: { onBegin: () => void }) {
+function StartScreen({
+  onBegin,
+  prompt,
+  setPrompt,
+  music,
+  setMusic,
+}: {
+  onBegin: () => void;
+  prompt: string;
+  setPrompt: (prompt: string) => void;
+  music: MusicTracks;
+  setMusic: (music: MusicTracks) => void;
+}) {
   return (
-    <Box sx={{ textAlign: "center", mt: 8 }}>
-      <Button onClick={onBegin} variant="contained" size="large">
-        Begin Your Adventure
+    <Box
+      sx={{
+        textAlign: "center",
+        mt: 8,
+        display: "flex",
+        flexDirection: "column",
+        gap: "1em",
+      }}
+    >
+      <Typography>Prompt:</Typography>
+      <TextField
+        value={prompt}
+        onChange={(e) => setPrompt(e.target.value)}
+        placeholder="Prompt"
+        multiline={true}
+      />
+      <Typography>Music:</Typography>
+      <Select
+        value={music}
+        onChange={(e) => setMusic(e.target.value as MusicTracks)}
+      >
+        {musicTracks.map((track) => (
+          <MenuItem key={track} value={track}>
+            {track.slice(0, 1).toUpperCase() + track.slice(1)}
+          </MenuItem>
+        ))}
+      </Select>
+      <Button
+        onClick={onBegin}
+        variant="contained"
+        size="large"
+        disabled={prompt.length < 100}
+      >
+        {prompt.length < 100 ? "Prompt too short" : "Begin Your Adventure"}
       </Button>
     </Box>
   );
@@ -137,6 +203,8 @@ function GameInterface({
   audioReady,
   optionsReady,
   audioPlaying,
+  storyOver,
+  storyOutcome,
 }: {
   dialogue: string;
   options: Branch[];
@@ -144,6 +212,8 @@ function GameInterface({
   audioReady: boolean;
   optionsReady: boolean;
   audioPlaying: boolean;
+  storyOver: boolean;
+  storyOutcome: "win" | "lose" | "undecided";
 }) {
   return (
     <Paper elevation={3} sx={{ p: { xs: 2, md: 4 }, minHeight: 250 }}>
@@ -178,41 +248,30 @@ function GameInterface({
               transition: "filter 0.3s",
             }}
           >
-            {options.map((option, index) => (
-              <Button
-                key={`${option.optionName}-${index}`}
-                onClick={() => onSelect(index)}
-                variant="contained"
-                disabled={!optionsReady || audioPlaying}
-                size="large"
-                sx={{ minWidth: 180 }}
-              >
-                {!optionsReady ? (
-                  <CircularProgress size={24} color="inherit" />
-                ) : (
-                  option.optionName
-                )}
-              </Button>
-            ))}
+            {!storyOver &&
+              options.map((option, index) => (
+                <Button
+                  key={`${option.optionName}-${index}`}
+                  onClick={() => onSelect(index)}
+                  variant="contained"
+                  disabled={!optionsReady || audioPlaying}
+                  size="large"
+                  sx={{ minWidth: 180 }}
+                >
+                  {!optionsReady ? (
+                    <CircularProgress size={24} color="inherit" />
+                  ) : (
+                    option.optionName
+                  )}
+                </Button>
+              ))}
+            {storyOver && storyOutcome != "undecided" && (
+              <Typography>{`You ${storyOutcome}!`}</Typography>
+            )}
           </Stack>
         </Stack>
       )}
     </Paper>
-  );
-}
-
-function Sidebar({
-  inventory,
-  history,
-}: {
-  inventory: InventoryItem[];
-  history: string[];
-}) {
-  return (
-    <Stack spacing={3}>
-      <Inventory inventory={inventory} />
-      <HistoryLog history={history} />
-    </Stack>
   );
 }
 
@@ -225,9 +284,6 @@ function Inventory({ inventory }: { inventory: InventoryItem[] }) {
       <List dense>
         {inventory.map((item, index) => (
           <ListItem key={`${item.name}-${index}`}>
-            {/* <ListItemIcon sx={{ minWidth: 40 }}>
-              <BackpackIcon />
-            </ListItemIcon> */}
             <ListItemText primary={item.name} secondary={item.description} />
           </ListItem>
         ))}
@@ -236,13 +292,19 @@ function Inventory({ inventory }: { inventory: InventoryItem[] }) {
   );
 }
 
-function HistoryLog({ history }: { history: string[] }) {
+function HistoryLog({
+  history,
+  storyLength,
+}: {
+  history: string[];
+  storyLength: number;
+}) {
   // Show all but the very first "Start: ..." message
   const displayHistory = history.slice(1);
   return (
     <Paper elevation={2} sx={{ p: 2, backgroundColor: "grey.900" }}>
       <Typography variant="h6" component="h2" gutterBottom>
-        Story So Far...
+        {`Story So Far: ${history.length} / ${storyLength}`}
       </Typography>
       <Stack spacing={2}>
         {displayHistory.map((action, index) => (

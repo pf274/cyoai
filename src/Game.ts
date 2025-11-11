@@ -4,7 +4,16 @@ import {
   narrate,
   prepNarrationCheap,
 } from "./GeminiHelper";
-import type { Branch, InventoryItem } from "./types";
+import type { Branch, InventoryItem, MusicTracks } from "./types";
+
+const soundtracks: Record<MusicTracks, string> = {
+  mystery:
+    "https://firebasestorage.googleapis.com/v0/b/pf274-journal-dev.firebasestorage.app/o/cyoai%2Fmusic_mystery.wav?alt=media&token=b6fde3c4-1209-4bf4-8c0c-7bf1e582a5da",
+  ethereal:
+    "https://firebasestorage.googleapis.com/v0/b/pf274-journal-dev.firebasestorage.app/o/cyoai%2Fmusic_ethereal.wav?alt=media&token=6cef428f-0c6b-4e0e-bdc8-8f6d6d67d42c",
+  action:
+    "https://firebasestorage.googleapis.com/v0/b/pf274-journal-dev.firebasestorage.app/o/cyoai%2Fmusic_action.wav?alt=media&token=b5d93649-5ae8-4322-89cc-3ea831e4b9b3",
+};
 
 type InitOptions = {
   startingBranches?: Branch[];
@@ -15,6 +24,8 @@ type InitOptions = {
   audioPlayingCallback?: (newPlaying: boolean) => void;
   historyCallback?: (newHistory: string[]) => void;
   inventoryCallback?: (newInventory: InventoryItem[]) => void;
+  storyOverCallback?: (isOver: boolean) => void;
+  storyOutcomeCallback?: (outcome: "win" | "lose" | "undecided") => void;
 };
 
 export class Game {
@@ -38,6 +49,12 @@ export class Game {
   private audioReady: boolean = false;
   private optionsReady: boolean = false;
 
+  // --- Story Properties ---
+  private audioSelected: MusicTracks = "mystery";
+  private storyLength: number = 25;
+  private storyOver: boolean = false;
+  private storyOutcome: "win" | "lose" | "undecided" = "undecided";
+
   // --- Callbacks ---
   private audioReadyCallback: (newLoadValue: boolean) => void = (_) => {};
   private optionsReadyCallback: (newLoadValue: boolean) => void = (_) => {};
@@ -48,6 +65,10 @@ export class Game {
   private inventoryCallback: (newInventory: InventoryItem[]) => void = (
     _
   ) => {};
+  private storyOverCallback: (isOver: boolean) => void = (_) => {};
+  private storyOutcomeCallback: (
+    outcome: "win" | "lose" | "undecided"
+  ) => void = (_) => {};
 
   /**
    * Sets the audio playing state and notifies listener.
@@ -56,16 +77,26 @@ export class Game {
   public setAudioPlaying = (newValue: boolean) => {
     this.audioPlaying = newValue;
     this.audioPlayingCallback(newValue);
+    if (!newValue) {
+      this.storyOutcomeCallback(this.storyOutcome);
+    }
   };
 
   /**
    * Initializes the game, loads assets, and pre-loads initial branches.
    */
-  public async initialize(startingDialogue: string, initOptions?: InitOptions) {
+  public async initialize(
+    startingDialogue: string,
+    storyLength: number,
+    audioSelected: MusicTracks,
+    initOptions?: InitOptions
+  ) {
     if (this.initialized) {
       console.warn("Game is already initialized.");
       return;
     }
+    this.storyLength = storyLength;
+    this.audioSelected = audioSelected;
     this.initialized = true;
     this.currentDialogue = startingDialogue;
     this.history.push(`Start: ${startingDialogue}`);
@@ -123,6 +154,15 @@ export class Game {
     const selectedBranch = this.branches[index];
     this.currentDialogue = selectedBranch.dialogue;
     this.currentDialogueCallback(this.currentDialogue);
+    if (selectedBranch.shortDescription.startsWith("(WIN)")) {
+      this.storyOver = true;
+      this.storyOverCallback(true);
+      this.storyOutcome = "win";
+    } else if (selectedBranch.shortDescription.startsWith("(LOSE)")) {
+      this.storyOver = true;
+      this.storyOverCallback(true);
+      this.storyOutcome = "lose";
+    }
     this.history.push(
       `${selectedBranch.optionName}: ${selectedBranch.shortDescription}`
     );
@@ -196,6 +236,12 @@ export class Game {
     if (initOptions.inventoryCallback) {
       this.inventoryCallback = initOptions.inventoryCallback;
     }
+    if (initOptions.storyOverCallback) {
+      this.storyOverCallback = initOptions.storyOverCallback;
+    }
+    if (initOptions.storyOutcomeCallback) {
+      this.storyOutcomeCallback = initOptions.storyOutcomeCallback;
+    }
   }
 
   /**
@@ -204,7 +250,7 @@ export class Game {
    */
   private async loadBackgroundMusic() {
     try {
-      const response = await fetch("/bg_music.wav");
+      const response = await fetch(soundtracks[this.audioSelected]);
       if (!response.ok) {
         throw new Error("Local background music not found.");
       }
@@ -422,7 +468,8 @@ export class Game {
       currentDialogue,
       existingBranches,
       count,
-      inventory
+      inventory,
+      history.length > this.storyLength
     );
 
     // Check for cancellation *after* await
