@@ -8,8 +8,6 @@ import {
 } from "./types.ts";
 import { storyPrompts } from "./storyPrompts.ts";
 
-const ssmlRegex = /<[^>]*>/g;
-
 // Material-UI Components
 import {
   Button,
@@ -30,8 +28,9 @@ import {
   TextField,
   Select,
   MenuItem,
+  Slider,
+  Snackbar,
 } from "@mui/material";
-import { ssmlFormat } from "./GeminiHelper.ts";
 
 // --- Create a Dark Theme ---
 const darkTheme = createTheme({
@@ -51,7 +50,7 @@ const darkTheme = createTheme({
   },
 });
 
-const STORY_LENGTH = 10;
+const ssmlRegex = /<[^>]*>/g;
 
 // --- Main App Component ---
 function App() {
@@ -70,16 +69,26 @@ function App() {
   >("undecided");
   const [prompt, setPrompt] = useState<string>(storyPrompts.inheritance);
   const [music, setMusic] = useState<MusicTracks>("mystery");
+  const [voice, setVoice] = useState<"Man" | "Woman">("Man");
+  const [voiceQuality, setVoiceQuality] = useState<"Good" | "Better" | "Best">(
+    "Better"
+  );
+  const [storyLength, setStoryLength] = useState<number>(20);
+  const [snackbarOpen, setSnackbarOpen] = useState<boolean>(false);
+  const [snackMessage, setSnackMessage] = useState<string>("");
 
   function handleSelectOption(index: number) {
     gameInstance.selectBranch(index);
   }
 
+  function handleCloseSnackbar() {
+    setSnackbarOpen(false);
+  }
+
   async function begin() {
     setBegun(true);
     setAudioReady(false); // Show loader immediately
-    const formattedPrompt = await ssmlFormat(prompt);
-    gameInstance.initialize(formattedPrompt || prompt, STORY_LENGTH, music, {
+    gameInstance.initialize(prompt, storyLength, music, voice, {
       optionsReadyCallback: (newLoadValue) => setOptionsReady(newLoadValue),
       optionCallback: (newChoices) => setOptions(newChoices),
       currentDialogueCallback: (newDialogue) => setCurrentDialogue(newDialogue),
@@ -91,6 +100,11 @@ function App() {
       storyOverCallback: (newStoryOver) => setStoryOver(newStoryOver),
       storyOutcomeCallback: (newStoryOutcome) =>
         setStoryOutcome(newStoryOutcome),
+      alertCallback: (message) => {
+        setSnackMessage(message);
+        setSnackbarOpen(true);
+      },
+      voiceQuality,
     });
   }
 
@@ -115,6 +129,12 @@ function App() {
             setPrompt={setPrompt}
             music={music}
             setMusic={setMusic}
+            voice={voice}
+            setVoice={setVoice}
+            voiceQuality={voiceQuality}
+            setVoiceQuality={setVoiceQuality}
+            storyLength={storyLength}
+            setStoryLength={setStoryLength}
           />
         ) : (
           <Grid container spacing={3} sx={{ width: "100%" }}>
@@ -136,10 +156,16 @@ function App() {
               <Inventory inventory={inventory} />
             </Grid>
             <Grid size={{ xs: 12, md: 3 }}>
-              <HistoryLog history={history} storyLength={STORY_LENGTH} />
+              <HistoryLog history={history} storyLength={storyLength} />
             </Grid>
           </Grid>
         )}
+        <Snackbar
+          open={snackbarOpen}
+          autoHideDuration={6000}
+          onClose={handleCloseSnackbar}
+          message={snackMessage}
+        />
       </Container>
     </ThemeProvider>
   );
@@ -153,12 +179,24 @@ function StartScreen({
   setPrompt,
   music,
   setMusic,
+  voice,
+  setVoice,
+  voiceQuality,
+  setVoiceQuality,
+  storyLength,
+  setStoryLength,
 }: {
   onBegin: () => void;
   prompt: string;
   setPrompt: (prompt: string) => void;
   music: MusicTracks;
   setMusic: (music: MusicTracks) => void;
+  voice: "Man" | "Woman";
+  setVoice: (voice: "Man" | "Woman") => void;
+  voiceQuality: "Good" | "Better" | "Best";
+  setVoiceQuality: (voiceQuality: "Good" | "Better" | "Best") => void;
+  storyLength: number;
+  setStoryLength: (storyLength: number) => void;
 }) {
   return (
     <Box
@@ -188,6 +226,45 @@ function StartScreen({
           </MenuItem>
         ))}
       </Select>
+      <Typography>Narrator:</Typography>
+      <Select
+        value={voice}
+        onChange={(e) => setVoice(e.target.value as "Man" | "Woman")}
+      >
+        <MenuItem key="man" value={"Man"}>
+          Man
+        </MenuItem>
+        <MenuItem key="woman" value={"Woman"}>
+          Woman
+        </MenuItem>
+      </Select>
+      <Typography>Narrator Voice Quality:</Typography>
+      <Select
+        value={voiceQuality}
+        onChange={(e) =>
+          setVoiceQuality(e.target.value as "Good" | "Better" | "Best")
+        }
+      >
+        <MenuItem key="good" value={"Good"}>
+          Good
+        </MenuItem>
+        <MenuItem key="better" value={"Better"}>
+          Better
+        </MenuItem>
+        <MenuItem key="best" value={"Best"}>
+          Best
+        </MenuItem>
+      </Select>
+      <Typography>Story Length:</Typography>
+      <Slider
+        value={storyLength}
+        onChange={(_, newValue) => setStoryLength(newValue)}
+        valueLabelDisplay="auto"
+        min={5}
+        max={30}
+        step={1}
+        marks={true}
+      />
       <Button
         onClick={onBegin}
         variant="contained"
@@ -304,7 +381,7 @@ function HistoryLog({
   storyLength: number;
 }) {
   // Show all but the very first "Start: ..." message
-  const displayHistory = history.slice(1);
+  const displayHistory = ["The story begins...", ...history.slice(1)];
   return (
     <Paper elevation={2} sx={{ p: 2, backgroundColor: "grey.900" }}>
       <Typography variant="h6" component="h2" gutterBottom>

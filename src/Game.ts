@@ -4,6 +4,7 @@ import {
   narrate,
   prepNarration,
   prepNarrationCheap,
+  ssmlFormat,
 } from "./GeminiHelper";
 import type { Branch, InventoryItem, MusicTracks } from "./types";
 
@@ -27,6 +28,8 @@ type InitOptions = {
   inventoryCallback?: (newInventory: InventoryItem[]) => void;
   storyOverCallback?: (isOver: boolean) => void;
   storyOutcomeCallback?: (outcome: "win" | "lose" | "undecided") => void;
+  alertCallback?: (message: string) => void;
+  voiceQuality: "Good" | "Better" | "Best";
 };
 
 export class Game {
@@ -40,6 +43,8 @@ export class Game {
   private history: string[] = [];
   private loadResetter: number = 0;
   private inventory: InventoryItem[] = [];
+  private storyOver: boolean = false;
+  private storyOutcome: "win" | "lose" | "undecided" = "undecided";
 
   // --- Loading/Ready State ---
   private loadingFirstLayer: boolean = false;
@@ -50,11 +55,14 @@ export class Game {
   private audioReady: boolean = false;
   private optionsReady: boolean = false;
 
-  // --- Story Properties ---
+  // --- Voice Properties
+  private proDepleted: boolean = false;
+  private flashDepleted: boolean = false;
+
+  // --- Story Options ---
   private audioSelected: MusicTracks = "mystery";
   private storyLength: number = 25;
-  private storyOver: boolean = false;
-  private storyOutcome: "win" | "lose" | "undecided" = "undecided";
+  private voice: "Man" | "Woman" = "Man";
 
   // --- Callbacks ---
   private audioReadyCallback: (newLoadValue: boolean) => void = (_) => {};
@@ -70,6 +78,7 @@ export class Game {
   private storyOutcomeCallback: (
     outcome: "win" | "lose" | "undecided"
   ) => void = (_) => {};
+  private alertCallback: (message: string) => void = (_) => {};
 
   /**
    * Sets the audio playing state and notifies listener.
@@ -79,7 +88,10 @@ export class Game {
     this.audioPlaying = newValue;
     this.audioPlayingCallback(newValue);
     if (!newValue) {
+      // send back values after the dialogue has finished
       this.storyOutcomeCallback(this.storyOutcome);
+      this.inventoryCallback(this.inventory);
+      this.historyCallback(this.history);
     }
   };
 
@@ -90,6 +102,7 @@ export class Game {
     startingDialogue: string,
     storyLength: number,
     audioSelected: MusicTracks,
+    voice: "Man" | "Woman",
     initOptions?: InitOptions
   ) {
     if (this.initialized) {
@@ -100,6 +113,7 @@ export class Game {
     this.audioSelected = audioSelected;
     this.initialized = true;
     this.currentDialogue = startingDialogue;
+    this.voice = voice;
     this.history.push(`Start: ${startingDialogue}`);
 
     if (initOptions) {
@@ -107,10 +121,35 @@ export class Game {
       if (initOptions.startingBranches) {
         this.branches = initOptions.startingBranches;
       }
+      if (initOptions.voiceQuality) {
+        if (localStorage.getItem("lastRefreshed")) {
+          // refresh if possible
+          const lastRefreshedTime = new Date(
+            localStorage.getItem("lastRefreshed")!
+          );
+          const pacificTimeMidnightAfterLastRefreshed = new Date(
+            lastRefreshedTime.getTime() + 8 * 60 * 60 * 1000
+          );
+          pacificTimeMidnightAfterLastRefreshed.setHours(0, 0, 0, 0);
+
+          const currentTime = new Date();
+          if (currentTime > pacificTimeMidnightAfterLastRefreshed) {
+            localStorage.removeItem("proDepleted");
+            localStorage.removeItem("flashDepleted");
+            localStorage.removeItem("lastRefreshed");
+          }
+        }
+        this.proDepleted =
+          localStorage.getItem("proDepleted") === "true" ||
+          initOptions.voiceQuality == "Better" ||
+          initOptions.voiceQuality == "Good";
+        this.flashDepleted =
+          localStorage.getItem("flashDepleted") === "true" ||
+          initOptions.voiceQuality == "Good";
+      }
     }
 
     this.currentDialogueCallback(this.currentDialogue);
-    this.historyCallback(this.history);
 
     // Load music and initial narration concurrently
     this.loadBackgroundMusic();
@@ -167,15 +206,14 @@ export class Game {
     this.history.push(
       `${selectedBranch.optionName}: ${selectedBranch.shortDescription}`
     );
-    this.historyCallback(this.history);
     if (selectedBranch.itemName && selectedBranch.itemDescription) {
       this.inventory.push({
         name: selectedBranch.itemName,
         description: selectedBranch.itemDescription,
       });
-      setTimeout(() => {
-        this.inventoryCallback(this.inventory);
-      }, 4000);
+      // setTimeout(() => {
+      //   this.inventoryCallback(this.inventory);
+      // }, 4000);
     }
 
     // --- 2. Load and play narration ---
@@ -243,6 +281,9 @@ export class Game {
     if (initOptions.storyOutcomeCallback) {
       this.storyOutcomeCallback = initOptions.storyOutcomeCallback;
     }
+    if (initOptions.alertCallback) {
+      this.alertCallback = initOptions.alertCallback;
+    }
   }
 
   /**
@@ -279,31 +320,11 @@ export class Game {
   private async loadInitialNarration(startingDialogue: string) {
     this.audioReady = false;
     this.audioReadyCallback(false);
-    try {
-      // Try to fetch pre-generated audio
-      const response = await fetch("/initial-narration.wav");
-      if (!response.ok) {
-        throw new Error("Local narration not found. Generating...");
-      }
-      const arrayBuffer = await response.arrayBuffer();
-      const audioBuffer = await decodeAudio(arrayBuffer);
-      narrate(audioBuffer, this.setAudioPlaying);
+    const narrationData = await this.callPrepNarration(startingDialogue);
+    if (narrationData) {
+      narrate(narrationData.audioBuffer, this.setAudioPlaying);
       this.audioReady = true;
       this.audioReadyCallback(true);
-    } catch (error: any) {
-      console.log(error.message);
-      // If fetching fails, generate, save, and play new audio
-      try {
-        const narrationData = await this.callPrepNarration(startingDialogue);
-        if (narrationData) {
-          // downloadBlob(narrationData.blob, "initial-narration.wav");
-          narrate(narrationData.audioBuffer, this.setAudioPlaying);
-          this.audioReady = true;
-          this.audioReadyCallback(true);
-        }
-      } catch (genError) {
-        console.error("Failed to generate initial narration:", genError);
-      }
     }
   }
 
@@ -331,8 +352,45 @@ export class Game {
   private async callPrepNarration(
     dialogue: string
   ): Promise<{ audioBuffer: AudioBuffer; blob: Blob } | null> {
-    // return prepNarrationCheap(dialogue);
-    return prepNarration(dialogue, "flash");
+    if (!this.proDepleted) {
+      try {
+        const response = await prepNarration(
+          dialogue,
+          "pro",
+          this.voice,
+          this.audioSelected
+        );
+        return response;
+      } catch (error) {
+        this.proDepleted = true;
+        localStorage.setItem("proDepleted", "true");
+        localStorage.setItem("lastRefreshed", new Date().toISOString());
+        this.alertCallback(
+          "Ran out of pro credits for today. Falling back to flash..."
+        );
+      }
+    }
+    if (!this.flashDepleted) {
+      try {
+        const response = await prepNarration(
+          dialogue,
+          "flash",
+          this.voice,
+          this.audioSelected
+        );
+        return response;
+      } catch (error) {
+        this.flashDepleted = true;
+        localStorage.setItem("flashDepleted", "true");
+        localStorage.setItem("lastRefreshed", new Date().toISOString());
+        this.alertCallback(
+          "Ran out of flash credits for today. Falling back to tts..."
+        );
+      }
+    }
+    // const formatted = await ssmlFormat(dialogue);
+    // return prepNarrationCheap(formatted || dialogue, this.voice);
+    return prepNarrationCheap(dialogue, this.voice);
   }
 
   private lackingFirstBranches(): boolean {
@@ -373,7 +431,8 @@ export class Game {
             this.branches,
             branchesNeeded,
             loadValue,
-            this.inventory
+            this.inventory,
+            this.storyLength - this.history.length - 1
           );
 
           // If API returns no branches, break to avoid infinite loop
@@ -420,7 +479,7 @@ export class Game {
               this.TARGET_BRANCH_COUNT - firstLayerBranch.branches.length;
             const newHistory = [
               ...this.history,
-              `${firstLayerBranch.optionName}: ${firstLayerBranch.shortDescription}`,
+              // `${firstLayerBranch.optionName}: ${firstLayerBranch.shortDescription}`,
             ];
 
             const newBranches = await this.fetchAndParseBranches(
@@ -429,7 +488,8 @@ export class Game {
               firstLayerBranch.branches,
               branchesNeeded,
               loadValue,
-              this.inventory
+              this.inventory,
+              this.storyLength - this.history.length - 2
             );
 
             if (loadValue !== this.loadResetter) return; // Check for cancellation
@@ -463,7 +523,8 @@ export class Game {
     existingBranches: Branch[],
     count: number,
     loadValue: number, // For cancellation check,
-    inventory: InventoryItem[]
+    inventory: InventoryItem[],
+    turnsRemaining: number
   ): Promise<Branch[]> {
     const response = await getNewBranches(
       history,
@@ -471,7 +532,7 @@ export class Game {
       existingBranches,
       count,
       inventory,
-      history.length > this.storyLength
+      turnsRemaining
     );
 
     // Check for cancellation *after* await

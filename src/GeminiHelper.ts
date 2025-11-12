@@ -1,5 +1,5 @@
 import { GoogleGenAI } from "@google/genai";
-import type { Branch, InventoryItem } from "./types";
+import type { Branch, InventoryItem, MusicTracks } from "./types";
 
 const apiKey = "AIzaSyBbnzFVKY8zRMyGlov-T2uIAaUuW21nP-c";
 
@@ -11,7 +11,7 @@ export async function getNewBranches(
   existingBranches: Branch[],
   numLacking: number,
   inventory: InventoryItem[],
-  shouldEnd: boolean
+  turnsRemaining: number
 ) {
   const prompt = preparePrompt(
     history,
@@ -19,7 +19,7 @@ export async function getNewBranches(
     existingBranches,
     numLacking,
     inventory,
-    shouldEnd
+    turnsRemaining
   );
   const response = await ai.models.generateContent({
     model: "gemini-2.5-flash",
@@ -69,6 +69,8 @@ export async function ssmlFormat(dialogue: string) {
   return responseText;
 }
 
+const ssmlRegex = /<[^>]*>/g;
+
 /**
  * Prepares a concise prompt for the AI by using the starting point
  * and only the most recent history, anchored by the current dialogue.
@@ -85,7 +87,7 @@ function preparePrompt(
   existingBranches: Branch[],
   numLacking: number,
   inventory: InventoryItem[],
-  shouldEnd: boolean
+  turnsRemaining: number
 ) {
   // --- Configuration ---
   // You can tune this. 3-5 is usually enough.
@@ -107,7 +109,10 @@ function preparePrompt(
   }
 
   // 3. Anchor the AI in the *present* (the most important context)
-  prompt += `This has led to the current situation: "${currentDialogue}" `;
+  prompt += `This has led to the current situation: "${currentDialogue.replace(
+    ssmlRegex,
+    ""
+  )}" `;
 
   if (inventory.length > 0) {
     prompt += `The user has the following items: `;
@@ -125,19 +130,21 @@ function preparePrompt(
   }
 
   // 5. The Task
-  if (shouldEnd) {
+  if (turnsRemaining < 4 && turnsRemaining > 0) {
+    prompt += `The story is almost over! The dialogue should be intense and exciting, with dramatic reveals! `;
+  } else if (turnsRemaining == 0) {
     prompt += `It is time for the story to end! `;
   }
   prompt += `Come up with ${numLacking} ${
-    existingBranches.length > 0 ? "more " : ""
-  } new, distinct options for the user to follow. Do not repeat the existing options. Each piece of dialogue should reveal a new, critical detail. `;
+    existingBranches.length > 0 ? "more " : " "
+  }distinct options for the user to follow. Do not repeat the existing options. Each piece of dialogue should reveal a new, critical detail. `;
   prompt += `Present your results as a JSON array of objects, like so:`;
-  if (shouldEnd) {
+  if (turnsRemaining == 0) {
     prompt += `[{"optionName": "Open the door", "dialogue": "<speak>You open the door. Inside...", "shortDescription": "(WIN) Go inside, see three hallways"}, {...}] `;
     prompt += `the shortDescription property should start with '(WIN)' or '(LOSE)', depending on what happens. The dialogue for each branch should wrap up the story in a dramatic way. `;
   } else {
     prompt += `[{"optionName": "Open the door", "dialogue": "<speak>You open the door. Inside...", "shortDescription": "Go inside, see three hallways"}, {...}] `;
-    prompt += `If the user gets a new item by choosing that option, include the properties "itemName" and "itemDescription" in the response. Only one option at most should give the user an item. `;
+    prompt += `If the user gets (not just finds) a new item by choosing that option, include the properties "itemName" and "itemDescription" in the response. Only one option at most should give the user an item. `;
   }
   prompt += `The dialogue property should be formatted as ssml, with emphasis on important words or heated dialogue. Only change the pitch for female voices.`;
 
@@ -195,60 +202,74 @@ export function downloadBlob(blob: Blob, filename: string) {
   URL.revokeObjectURL(url);
 }
 
-const ssmlRegex = /<[^>]*>/g;
-
 export async function prepNarration(
   dialogue: string,
-  model: "pro" | "flash"
+  model: "pro" | "flash",
+  voice: "Man" | "Woman",
+  musicType: MusicTracks
 ): Promise<{ audioBuffer: AudioBuffer; blob: Blob } | null> {
-  try {
-    const cleanedDialogue = dialogue.replace(ssmlRegex, "");
-    const response = await ai.models.generateContent({
-      model: `gemini-2.5-${model}-preview-tts`,
-      contents: [
-        {
-          parts: [
-            {
-              text: `In a low and intense British voice: ${cleanedDialogue}`,
-            },
-          ],
-        },
-      ],
-      config: {
-        responseModalities: ["AUDIO"],
-        speechConfig: {
-          voiceConfig: {
-            prebuiltVoiceConfig: {
-              voiceName: "Algenib",
-            },
+  let voiceStyle = "";
+  if (voice == "Man") {
+    if (musicType == "mystery") {
+      voiceStyle = "In a low and intense British voice";
+    } else if (musicType == "ethereal") {
+      voiceStyle = "In a thoughtful, playful British voice";
+    } else if (musicType == "action") {
+      voiceStyle = "In a low and intense British voice";
+    }
+  } else {
+    if (musicType == "mystery") {
+      voiceStyle = "In an intense, secretive voice";
+    } else if (musicType == "ethereal") {
+      voiceStyle = "In a witty voice";
+    } else if (musicType == "action") {
+      voiceStyle = "In an intense, dramatic voice";
+    }
+  }
+  const response = await ai.models.generateContent({
+    model: `gemini-2.5-${model}-preview-tts`,
+    contents: [
+      {
+        parts: [
+          {
+            text: `${voiceStyle}: ${dialogue}`,
+          },
+        ],
+      },
+    ],
+    config: {
+      responseModalities: ["AUDIO"],
+      speechConfig: {
+        voiceConfig: {
+          prebuiltVoiceConfig: {
+            voiceName: voice == "Man" ? "Algenib" : "Leda",
           },
         },
       },
-    });
+    },
+  });
 
-    const data =
-      response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
-    if (!data) {
-      throw new Error("No data in response");
-    }
-    const bytes = Buffer.from(data, "base64");
-
-    const wavBlob = createWavFile(bytes);
-    const arrayBuffer = await wavBlob.arrayBuffer();
-    const audioContext = new AudioContext();
-    const decodedAudio = await audioContext.decodeAudioData(arrayBuffer);
-    return { audioBuffer: decodedAudio, blob: wavBlob };
-  } catch (error) {
-    console.error(error);
-    return null;
+  const data = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+  if (!data) {
+    throw new Error("No data in response");
   }
+  const bytes = Buffer.from(data, "base64");
+
+  const wavBlob = createWavFile(bytes);
+  const arrayBuffer = await wavBlob.arrayBuffer();
+  const audioContext = new AudioContext();
+  const decodedAudio = await audioContext.decodeAudioData(arrayBuffer);
+  return { audioBuffer: decodedAudio, blob: wavBlob };
 }
 
 /**
  * Generates narration using the Google Cloud Text-to-Speech API
  * and returns an AudioBuffer and Blob.
  */
-export async function prepNarrationCheap(dialogue: string) {
+export async function prepNarrationCheap(
+  dialogue: string,
+  voice: "Man" | "Woman"
+) {
   const API_URL = `https://texttospeech.googleapis.com/v1/text:synthesize?key=${apiKey}`;
 
   const bannedCharacters = "*";
@@ -264,9 +285,10 @@ export async function prepNarrationCheap(dialogue: string) {
   try {
     const requestBody = {
       input: { ssml: ssmlText },
-      // Select a high-quality WaveNet voice.
-      // 'en-GB-WaveNet-A' is a good British one.
-      voice: { languageCode: "en-GB", name: "en-GB-WaveNet-O" },
+      voice: {
+        languageCode: "en-GB",
+        name: voice == "Man" ? "en-GB-WaveNet-O" : "en-US-WaveNet-F", // Select a high-quality WaveNet voice.
+      },
       // Note: We request 'LINEAR16' and get 'AUDIO_ENCODING_UNSPECIFIED'
       // in the response, but the data is base64-encoded LINEAR16.
       audioConfig: { audioEncoding: "LINEAR16" },
