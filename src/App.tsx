@@ -30,8 +30,10 @@ import {
   MenuItem,
   Slider,
   Snackbar,
+  ButtonGroup,
 } from "@mui/material";
 import { authenticate } from "./authentication.ts";
+import { AIAgent } from "./GeminiHelper.ts";
 
 // --- Create a Dark Theme ---
 const darkTheme = createTheme({
@@ -208,10 +210,43 @@ function StartScreen({
 }) {
   const [password, setPassword] = useState<string>("");
 
+  function handlePreset(
+    preset: "sci-fi" | "wonderland" | "mystery" | "forest"
+  ) {
+    switch (preset) {
+      case "sci-fi":
+        setPrompt(storyPrompts.cyberpunk);
+        setMusic("action");
+        setVoice("Man");
+        break;
+      case "wonderland":
+        setPrompt(storyPrompts.wonderland);
+        setMusic("ethereal");
+        setVoice("Woman");
+        break;
+      case "mystery":
+        setPrompt(storyPrompts.inheritance);
+        setMusic("mystery");
+        setVoice("Man");
+        break;
+      case "forest":
+        setPrompt(storyPrompts.forest);
+        setMusic("mystery");
+        setVoice("Woman");
+        break;
+      default:
+        break;
+    }
+  }
+
   useEffect(() => {
     const decryptedKey = authenticate(password);
     if (decryptedKey) {
       setApiKey(decryptedKey);
+      AIAgent.apiKey = decryptedKey;
+    } else {
+      setApiKey(null);
+      AIAgent.apiKey = null;
     }
   }, [password]);
 
@@ -225,13 +260,28 @@ function StartScreen({
         gap: "1em",
       }}
     >
-      <Typography>Prompt:</Typography>
-      <TextField
-        value={prompt}
-        onChange={(e) => setPrompt(e.target.value)}
-        placeholder="Prompt"
-        multiline={true}
-      />
+      <div style={{ display: "flex", flexDirection: "column" }}>
+        <ButtonGroup variant="outlined" size="large" sx={{ display: "flex" }}>
+          <Button sx={{ flex: 1 }} onClick={() => handlePreset("sci-fi")}>
+            Sci-Fi
+          </Button>
+          <Button sx={{ flex: 1 }} onClick={() => handlePreset("wonderland")}>
+            Wonderland
+          </Button>
+          <Button sx={{ flex: 1 }} onClick={() => handlePreset("mystery")}>
+            Murder Mystery
+          </Button>
+          <Button sx={{ flex: 1 }} onClick={() => handlePreset("forest")}>
+            Forest
+          </Button>
+        </ButtonGroup>
+        <TextField
+          value={prompt}
+          onChange={(e) => setPrompt(e.target.value)}
+          placeholder="Prompt"
+          multiline={true}
+        />
+      </div>
       <Typography>Music:</Typography>
       <Select
         value={music}
@@ -295,7 +345,11 @@ function StartScreen({
         size="large"
         disabled={prompt.length < 100 || !apiKey}
       >
-        {prompt.length < 100 ? "Prompt too short" : "Begin Your Adventure"}
+        {prompt.length < 100
+          ? "Prompt too short"
+          : !apiKey
+          ? "Invalid password"
+          : "Begin Your Adventure"}
       </Button>
     </Box>
   );

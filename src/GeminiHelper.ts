@@ -1,9 +1,34 @@
 import { GoogleGenAI } from "@google/genai";
 import type { Branch, InventoryItem, MusicTracks } from "./types";
 
-const apiKey = "AIzaSyBbnzFVKY8zRMyGlov-T2uIAaUuW21nP-c";
+export class AIAgent {
+  private static _apiKey: string | null = null;
+  private static _agent?: GoogleGenAI = undefined;
+  public static get apiKey(): string {
+    if (!this._apiKey) {
+      throw new Error("API Key not initialized");
+    }
+    return this._apiKey;
+  }
 
-const ai = new GoogleGenAI({ apiKey });
+  public static get agent(): GoogleGenAI {
+    if (!this._agent) {
+      throw new Error("Agent not initialized");
+    }
+    return this._agent;
+  }
+  public static set agent(newAgent: GoogleGenAI) {
+    this._agent = newAgent;
+  }
+  public static set apiKey(newKey: string | null) {
+    this._apiKey = newKey;
+    if (!newKey) {
+      this._agent = undefined;
+    } else {
+      this._agent = new GoogleGenAI({ apiKey: newKey });
+    }
+  }
+}
 
 export async function getNewBranches(
   history: string[],
@@ -21,7 +46,7 @@ export async function getNewBranches(
     inventory,
     turnsRemaining
   );
-  const response = await ai.models.generateContent({
+  const response = await AIAgent.agent.models.generateContent({
     model: "gemini-2.5-flash",
     contents: prompt,
   });
@@ -46,7 +71,7 @@ export async function getNewBranches(
 
 export async function ssmlFormat(dialogue: string) {
   const prompt = `Convert this piece of dialogue to ssml, with emphasis on important words or heated dialogue. Only change the pitch for female voices, and don't modify volume. Output ONLY the ssml content.\n\n${dialogue}`;
-  const response = await ai.models.generateContent({
+  const response = await AIAgent.agent.models.generateContent({
     model: "gemini-2.5-flash",
     contents: prompt,
   });
@@ -226,7 +251,7 @@ export async function prepNarration(
       voiceStyle = "In an intense, dramatic voice";
     }
   }
-  const response = await ai.models.generateContent({
+  const response = await AIAgent.agent.models.generateContent({
     model: `gemini-2.5-${model}-preview-tts`,
     contents: [
       {
@@ -270,7 +295,7 @@ export async function prepNarrationCheap(
   dialogue: string,
   voice: "Man" | "Woman"
 ) {
-  const API_URL = `https://texttospeech.googleapis.com/v1/text:synthesize?key=${apiKey}`;
+  const API_URL = `https://texttospeech.googleapis.com/v1/text:synthesize?key=${AIAgent.apiKey}`;
 
   const bannedCharacters = "*";
   const cleanedDialogue = dialogue
