@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Game } from "./Game.ts";
 import {
   type InventoryItem,
@@ -31,6 +31,7 @@ import {
   Slider,
   Snackbar,
 } from "@mui/material";
+import { authenticate } from "./authentication.ts";
 
 // --- Create a Dark Theme ---
 const darkTheme = createTheme({
@@ -55,6 +56,7 @@ const ssmlRegex = /<[^>]*>/g;
 // --- Main App Component ---
 function App() {
   const [gameInstance] = useState(() => new Game());
+  const [apiKey, setApiKey] = useState<string | null>(null);
   const [optionsReady, setOptionsReady] = useState(false);
   const [options, setOptions] = useState<Branch[]>([]);
   const [currentDialogue, setCurrentDialogue] = useState("");
@@ -135,6 +137,8 @@ function App() {
             setVoiceQuality={setVoiceQuality}
             storyLength={storyLength}
             setStoryLength={setStoryLength}
+            apiKey={apiKey}
+            setApiKey={setApiKey}
           />
         ) : (
           <Grid container spacing={3} sx={{ width: "100%" }}>
@@ -185,6 +189,8 @@ function StartScreen({
   setVoiceQuality,
   storyLength,
   setStoryLength,
+  apiKey,
+  setApiKey,
 }: {
   onBegin: () => void;
   prompt: string;
@@ -197,7 +203,18 @@ function StartScreen({
   setVoiceQuality: (voiceQuality: "Good" | "Better" | "Best") => void;
   storyLength: number;
   setStoryLength: (storyLength: number) => void;
+  apiKey: string | null;
+  setApiKey: (newApiKey: string | null) => void;
 }) {
+  const [password, setPassword] = useState<string>("");
+
+  useEffect(() => {
+    const decryptedKey = authenticate(password);
+    if (decryptedKey) {
+      setApiKey(decryptedKey);
+    }
+  }, [password]);
+
   return (
     <Box
       sx={{
@@ -265,11 +282,18 @@ function StartScreen({
         step={1}
         marks={true}
       />
+      <Typography>Password:</Typography>
+      <TextField
+        type="password"
+        value={password}
+        onChange={(e) => setPassword(e.target.value)}
+        placeholder="Password"
+      />
       <Button
         onClick={onBegin}
         variant="contained"
         size="large"
-        disabled={prompt.length < 100}
+        disabled={prompt.length < 100 || !apiKey}
       >
         {prompt.length < 100 ? "Prompt too short" : "Begin Your Adventure"}
       </Button>
