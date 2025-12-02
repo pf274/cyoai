@@ -160,9 +160,8 @@ function preparePrompt(
   } else if (turnsRemaining == 0) {
     prompt += `It is time for the story to end! `;
   }
-  prompt += `Come up with ${numLacking} ${
-    existingBranches.length > 0 ? "more " : " "
-  }distinct options for the user to follow. Do not repeat the existing options. Each piece of dialogue should reveal a new, critical detail. `;
+  prompt += `Come up with ${numLacking} ${existingBranches.length > 0 ? "more " : " "
+    }distinct options for the user to follow. Do not repeat the existing options. Each piece of dialogue should reveal a new, critical detail. `;
   prompt += `Present your results as a JSON array of objects, like so:`;
   if (turnsRemaining == 0) {
     prompt += `[{"optionName": "Open the door", "dialogue": "<speak>You open the door. Inside...", "shortDescription": "(WIN) Go inside, see three hallways"}, {...}] `;
@@ -388,4 +387,32 @@ export async function decodeAudio(
 ): Promise<AudioBuffer> {
   const audioContext = new AudioContext();
   return await audioContext.decodeAudioData(arrayBuffer);
+}
+
+export async function generateImage(prompt: string): Promise<string | null> {
+  try {
+    const response = await AIAgent.agent.models.generateContent({
+      model: "imagen-3.0-generate-001",
+      contents: [
+        {
+          parts: [
+            {
+              text: prompt,
+            },
+          ],
+        },
+      ],
+    });
+
+    const data = response.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
+    if (!data) {
+      console.error("No image data in response");
+      return null;
+    }
+    // The data is already base64 encoded, so we can just return it with the data URI prefix
+    return `data:image/png;base64,${data}`;
+  } catch (error) {
+    console.error("Failed to generate image:", error);
+    return null;
+  }
 }

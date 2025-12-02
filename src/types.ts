@@ -9,6 +9,7 @@ export type Branch = {
   shortDescription: string;
   branches: Branch[];
   narration?: AudioBuffer;
+  image?: string;
   itemName?: string;
   itemDescription?: string;
 };

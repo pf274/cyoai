@@ -5,6 +5,7 @@ import {
   prepNarration,
   prepNarrationCheap,
   ssmlFormat,
+  generateImage,
 } from "./GeminiHelper";
 import type { Branch, InventoryItem, MusicTracks } from "./types";
 
@@ -23,6 +24,7 @@ type InitOptions = {
   audioReadyCallback?: (newLoadValue: boolean) => void;
   optionCallback?: (newOptions: Branch[]) => void;
   currentDialogueCallback?: (newDialogue: string) => void;
+  currentImageCallback?: (newImage: string | null) => void;
   audioPlayingCallback?: (newPlaying: boolean) => void;
   historyCallback?: (newHistory: string[]) => void;
   inventoryCallback?: (newInventory: InventoryItem[]) => void;
@@ -39,6 +41,7 @@ export class Game {
   // --- Game State ---
   private initialized: boolean = false;
   private currentDialogue: string = "";
+  private currentImage: string | null = null;
   private branches: Branch[] = [];
   private history: string[] = [];
   private loadResetter: number = 0;
@@ -65,20 +68,21 @@ export class Game {
   private voice: "Man" | "Woman" = "Man";
 
   // --- Callbacks ---
-  private audioReadyCallback: (newLoadValue: boolean) => void = (_) => {};
-  private optionsReadyCallback: (newLoadValue: boolean) => void = (_) => {};
-  private optionCallback: (newOptions: Branch[]) => void = (_) => {};
-  private currentDialogueCallback: (newDialogue: string) => void = (_) => {};
-  private audioPlayingCallback: (newPlaying: boolean) => void = (_) => {};
-  private historyCallback: (newHistory: string[]) => void = (_) => {};
+  private audioReadyCallback: (newLoadValue: boolean) => void = (_) => { };
+  private optionsReadyCallback: (newLoadValue: boolean) => void = (_) => { };
+  private optionCallback: (newOptions: Branch[]) => void = (_) => { };
+  private currentDialogueCallback: (newDialogue: string) => void = (_) => { };
+  private currentImageCallback: (newImage: string | null) => void = (_) => { };
+  private audioPlayingCallback: (newPlaying: boolean) => void = (_) => { };
+  private historyCallback: (newHistory: string[]) => void = (_) => { };
   private inventoryCallback: (newInventory: InventoryItem[]) => void = (
     _
-  ) => {};
-  private storyOverCallback: (isOver: boolean) => void = (_) => {};
+  ) => { };
+  private storyOverCallback: (isOver: boolean) => void = (_) => { };
   private storyOutcomeCallback: (
     outcome: "win" | "lose" | "undecided"
-  ) => void = (_) => {};
-  private alertCallback: (message: string) => void = (_) => {};
+  ) => void = (_) => { };
+  private alertCallback: (message: string) => void = (_) => { };
 
   /**
    * Sets the audio playing state and notifies listener.
@@ -151,13 +155,13 @@ export class Game {
 
     this.currentDialogueCallback(this.currentDialogue);
 
-    // Load music and initial narration concurrently
+    // Load music and initial assets concurrently
     this.loadBackgroundMusic();
-    this.loadInitialNarration(startingDialogue);
+    this.loadInitialAssets(startingDialogue);
 
-    // Pre-load narration for the starting branches
+    // Pre-load assets for the starting branches
     if (this.branches.length > 0) {
-      await this.preloadNarration(this.branches);
+      await this.preloadAssets(this.branches);
     }
 
     this.loadingFirstLayer = false;
@@ -216,9 +220,26 @@ export class Game {
       // }, 4000);
     }
 
-    // --- 2. Load and play narration ---
+    // --- 2. Load and play narration and show image ---
     // Use existing buffer if available, otherwise generate new one
     try {
+      // Handle Image
+      if (selectedBranch.image) {
+        this.currentImage = selectedBranch.image;
+        this.currentImageCallback(this.currentImage);
+      } else {
+        // Generate image on the fly if not preloaded (optional, might be slow)
+        // For now, let's just try to generate it in background or show loading?
+        // Let's generate it here to ensure we have an image
+        const imagePrompt = `A scene depicting: ${selectedBranch.shortDescription}. The style should be atmospheric and detailed.`;
+        generateImage(imagePrompt).then((img) => {
+          if (img) {
+            this.currentImage = img;
+            this.currentImageCallback(img);
+          }
+        });
+      }
+
       const narrationData = selectedBranch.narration
         ? { audioBuffer: selectedBranch.narration } // Already loaded, no credit cost
         : await this.callPrepNarration(this.currentDialogue);
@@ -241,8 +262,8 @@ export class Game {
     this.branches = selectedBranch.branches;
     this.optionCallback(this.branches);
 
-    // --- 4. Pre-load narration for the *new* set of branches ---
-    await this.preloadNarration(this.branches);
+    // --- 4. Pre-load assets for the *new* set of branches ---
+    await this.preloadAssets(this.branches);
 
     // --- 5. Proactively load the *next* layers ---
     this.proactivelyLoadBranches();
@@ -262,6 +283,9 @@ export class Game {
     }
     if (initOptions.currentDialogueCallback) {
       this.currentDialogueCallback = initOptions.currentDialogueCallback;
+    }
+    if (initOptions.currentImageCallback) {
+      this.currentImageCallback = initOptions.currentImageCallback;
     }
     if (initOptions.audioPlayingCallback) {
       this.audioPlayingCallback = initOptions.audioPlayingCallback;
@@ -314,12 +338,22 @@ export class Game {
   }
 
   /**
-   * Loads initial narration from cache or generates it.
+   * Loads initial narration and image from cache or generates it.
    * Runs as a "fire-and-forget" async method.
    */
-  private async loadInitialNarration(startingDialogue: string) {
+  private async loadInitialAssets(startingDialogue: string) {
     this.audioReady = false;
     this.audioReadyCallback(false);
+
+    // Load Image
+    const imagePrompt = `A scene depicting: ${startingDialogue}. The style should be atmospheric and detailed.`;
+    generateImage(imagePrompt).then((img) => {
+      if (img) {
+        this.currentImage = img;
+        this.currentImageCallback(img);
+      }
+    });
+
     const narrationData = await this.callPrepNarration(startingDialogue);
     if (narrationData) {
       narrate(narrationData.audioBuffer, this.setAudioPlaying);
@@ -329,21 +363,37 @@ export class Game {
   }
 
   /**
-   * Proactively generates and caches narration for a list of branches.
+   * Proactively generates and caches narration and images for a list of branches.
    */
-  private async preloadNarration(branches: Branch[]): Promise<void> {
-    const narrationPromises = branches.map(async (branch) => {
-      if (branch.narration) return; // Already loaded
-      try {
-        const narrationData = await this.callPrepNarration(branch.dialogue);
-        if (narrationData) {
-          branch.narration = narrationData.audioBuffer;
+  private async preloadAssets(branches: Branch[]): Promise<void> {
+    const assetPromises = branches.map(async (branch) => {
+      // Load Narration
+      if (!branch.narration) {
+        try {
+          const narrationData = await this.callPrepNarration(branch.dialogue);
+          if (narrationData) {
+            branch.narration = narrationData.audioBuffer;
+          }
+        } catch (error) {
+          console.error("Failed to preload narration:", error);
         }
-      } catch (error) {
-        console.error("Failed to preload narration:", error);
+      }
+
+      // Load Image
+      if (!branch.image) {
+        try {
+          // Use short description for image prompt as it's more descriptive of the scene
+          const imagePrompt = `A scene depicting: ${branch.shortDescription}. The style should be atmospheric and detailed.`;
+          const imageData = await generateImage(imagePrompt);
+          if (imageData) {
+            branch.image = imageData;
+          }
+        } catch (error) {
+          console.error("Failed to preload image:", error);
+        }
       }
     });
-    await Promise.all(narrationPromises);
+    await Promise.all(assetPromises);
   }
 
   /**
@@ -452,7 +502,7 @@ export class Game {
         // Only update UI if this load operation wasn't cancelled
         if (loadValue === this.loadResetter) {
           if (this.branches.length > 0) {
-            await this.preloadNarration(this.branches);
+            await this.preloadAssets(this.branches);
           }
           this.loadingFirstLayer = false;
           this.optionCallback(this.branches);

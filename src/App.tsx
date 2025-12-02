@@ -62,6 +62,7 @@ function App() {
   const [optionsReady, setOptionsReady] = useState(false);
   const [options, setOptions] = useState<Branch[]>([]);
   const [currentDialogue, setCurrentDialogue] = useState("");
+  const [currentImage, setCurrentImage] = useState<string | null>(null);
   const [audioReady, setAudioReady] = useState(false);
   const [audioPlaying, setAudioPlaying] = useState(false);
   const [begun, setBegun] = useState(false);
@@ -96,6 +97,7 @@ function App() {
       optionsReadyCallback: (newLoadValue) => setOptionsReady(newLoadValue),
       optionCallback: (newChoices) => setOptions(newChoices),
       currentDialogueCallback: (newDialogue) => setCurrentDialogue(newDialogue),
+      currentImageCallback: (newImage) => setCurrentImage(newImage),
       audioPlayingCallback: (newAudioPlaying) =>
         setAudioPlaying(newAudioPlaying),
       audioReadyCallback: (newAudioReady) => setAudioReady(newAudioReady),
@@ -155,6 +157,7 @@ function App() {
                 audioPlaying={audioPlaying}
                 storyOver={storyOver}
                 storyOutcome={storyOutcome}
+                currentImage={currentImage}
               />
             </Grid>
             {/* --- Sidebar Columns --- */}
@@ -348,8 +351,8 @@ function StartScreen({
         {prompt.length < 100
           ? "Prompt too short"
           : !apiKey
-          ? "Invalid password"
-          : "Begin Your Adventure"}
+            ? "Invalid password"
+            : "Begin Your Adventure"}
       </Button>
     </Box>
   );
@@ -364,6 +367,7 @@ function GameInterface({
   audioPlaying,
   storyOver,
   storyOutcome,
+  currentImage,
 }: {
   dialogue: string;
   options: Branch[];
@@ -373,6 +377,7 @@ function GameInterface({
   audioPlaying: boolean;
   storyOver: boolean;
   storyOutcome: "win" | "lose" | "undecided";
+  currentImage: string | null;
 }) {
   return (
     <Paper elevation={3} sx={{ p: { xs: 2, md: 4 }, minHeight: 250 }}>
@@ -389,6 +394,20 @@ function GameInterface({
         </Box>
       ) : (
         <Stack spacing={4}>
+          {currentImage && (
+            <Box
+              component="img"
+              src={currentImage}
+              alt="Scene illustration"
+              sx={{
+                width: "100%",
+                maxHeight: 400,
+                objectFit: "cover",
+                borderRadius: 2,
+                boxShadow: 3,
+              }}
+            />
+          )}
           <Typography
             variant="body1"
             sx={{ fontStyle: "italic", fontSize: "1.2rem" }}
